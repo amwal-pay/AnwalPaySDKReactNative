@@ -387,16 +387,19 @@ const ENVIRONMENT_ITEMS = [
 
 const CURRENCY_ITEMS = [{ label: 'OMR', value: 'OMR' }];
 
+// Only the wallets the current platform can actually pay with. (The native
+// bridges treat APPLE_PAY and GOOGLE_PAY alike as "digital wallet", so listing
+// APPLE_PAY on Android would silently open Google Pay.)
 const TRANSACTION_TYPE_ITEMS = [
   { label: 'NFC', value: 'NFC' },
   { label: 'CARD_WALLET', value: 'CARD_WALLET' },
-  // APPLE_PAY and GOOGLE_PAY both mean "digital wallet" — the native bridges
-  // pick Apple Pay on iOS and Google Pay on Android, so either value works on
-  // either platform. Both are listed only to make that explicit while testing.
-  { label: 'APPLE_PAY', value: 'APPLE_PAY' },
-  { label: 'GOOGLE_PAY', value: 'GOOGLE_PAY' },
-  // Android only: the digital wallet flow paid through Samsung Pay.
-  { label: 'SAMSUNG_PAY', value: 'SAMSUNG_PAY' },
+  ...(Platform.OS === 'ios'
+    ? [{ label: 'APPLE_PAY', value: 'APPLE_PAY' }]
+    : [
+        { label: 'GOOGLE_PAY', value: 'GOOGLE_PAY' },
+        // The digital wallet flow paid through Samsung Pay.
+        { label: 'SAMSUNG_PAY', value: 'SAMSUNG_PAY' },
+      ]),
 ];
 
 const SAMSUNG_PAY = 'SAMSUNG_PAY';
