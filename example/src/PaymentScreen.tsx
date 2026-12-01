@@ -395,7 +395,11 @@ const TRANSACTION_TYPE_ITEMS = [
   // either platform. Both are listed only to make that explicit while testing.
   { label: 'APPLE_PAY', value: 'APPLE_PAY' },
   { label: 'GOOGLE_PAY', value: 'GOOGLE_PAY' },
+  // Android only: the digital wallet flow paid through Samsung Pay.
+  { label: 'SAMSUNG_PAY', value: 'SAMSUNG_PAY' },
 ];
+
+const SAMSUNG_PAY = 'SAMSUNG_PAY';
 
 const IGNORE_RECEIPT_ITEMS = [
   { label: 'No', value: 'false' },
@@ -456,6 +460,11 @@ export const PaymentScreen: React.FC = () => {
       merchantIdentifier: 'merchant.shahd.test',
     },
   });
+
+  const selectedTransactionType =
+    config.additionValues?.walletFullCycleProvider === 'samsung_pay'
+      ? SAMSUNG_PAY
+      : config.transactionType;
 
   // Define callbacks separately to avoid stale closure issues
   const handleCustomerId = React.useCallback((receivedCustomerId: string) => {
@@ -686,17 +695,29 @@ export const PaymentScreen: React.FC = () => {
           onPress={() => setShowTransactionTypePicker(true)}
         >
           <Text style={styles.pickerButtonText}>
-            {config.transactionType || 'Select Transaction Type'}
+            {selectedTransactionType || 'Select Transaction Type'}
           </Text>
           <Text style={styles.pickerButtonArrow}>▼</Text>
         </TouchableOpacity>
         <ModalPicker
           visible={showTransactionTypePicker}
-          selectedValue={config.transactionType}
+          selectedValue={selectedTransactionType}
           onValueChange={(value) => {
+            // SAMSUNG_PAY is not an SDK transaction type: it is the digital
+            // wallet flow (GOOGLE_PAY) with walletFullCycleProvider switched
+            // to samsung_pay, which the SDK reads from additionValues.
+            const isSamsungPay = value === SAMSUNG_PAY;
             setConfig({
               ...config,
-              transactionType: value as TransactionType,
+              transactionType: (isSamsungPay
+                ? 'GOOGLE_PAY'
+                : value) as TransactionType,
+              additionValues: {
+                ...config.additionValues,
+                walletFullCycleProvider: isSamsungPay
+                  ? 'samsung_pay'
+                  : 'google_pay',
+              },
             });
             setShowTransactionTypePicker(false);
           }}
