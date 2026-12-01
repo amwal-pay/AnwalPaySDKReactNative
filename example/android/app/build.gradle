@@ -84,6 +84,13 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+
+        // Samsung Pay service ID. While the service is in Test stage, only Samsung
+        // accounts added as testers for this service ID on the Samsung Pay portal can pay.
+        // Override with -PSPAY_SERVICE_ID=...
+        manifestPlaceholders = [
+            spayServiceId: project.findProperty("SPAY_SERVICE_ID") ?: "05fc1141c1164aa2a225b7"
+        ]
     }
     signingConfigs {
         debug {
