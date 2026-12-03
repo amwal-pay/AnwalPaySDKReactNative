@@ -20,6 +20,8 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
               // Packages that cannot be autolinked yet can be added manually here, for example:
               // add(MyReactNativePackage())
+              // TEMPORARY: Samsung Pay QC logs bridge (remove once the issue is solved).
+              add(SamsungPayQcLogsPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

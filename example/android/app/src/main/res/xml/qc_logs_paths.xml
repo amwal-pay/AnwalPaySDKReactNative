@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TEMPORARY: used by SamsungPayQcLogs to share the Samsung Pay log file. -->
+<paths>
+    <cache-path name="qc_logs" path="qc_logs/" />
+</paths>

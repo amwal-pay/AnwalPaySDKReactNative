@@ -12,6 +12,7 @@ import {
   Platform,
   ActivityIndicator,
   Share,
+  NativeModules,
 } from 'react-native';
 import {
   AmwalPaySDK,
@@ -558,6 +559,23 @@ export const PaymentScreen: React.FC = () => {
     }
   };
 
+  // TEMPORARY (Android QC): shares the app's own Android log (Samsung Pay SDK
+  // and SamsungPayHandler lines carry the exact Samsung error reason) plus
+  // device / Samsung Wallet / registration facts. Remove once Samsung Pay works.
+  const handleShareSamsungPayLogs = async () => {
+    const header = [
+      `Environment: ${config.environment}`,
+      `Transaction type: ${selectedTransactionType}`,
+      `Merchant: ${config.merchantId} / Terminal: ${config.terminalId}`,
+      `Amount: ${config.amount} ${config.currency}`,
+    ].join('\n');
+    try {
+      await NativeModules.SamsungPayQcLogs.share(await buildQCReport(header));
+    } catch (e) {
+      Alert.alert('Samsung Pay logs', `Could not share logs: ${e}`);
+    }
+  };
+
   const isConfigValid = (): boolean => {
     return Boolean(
       config.environment &&
@@ -574,7 +592,9 @@ export const PaymentScreen: React.FC = () => {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={styles.appBar}>
-        <Text style={styles.appBarTitle}>Payment Configuration</Text>
+        <Text style={styles.appBarTitle} numberOfLines={1}>
+          Payment Configuration
+        </Text>
         <View style={styles.appBarButtons}>
           <TouchableOpacity
             style={styles.appBarButton}
@@ -590,6 +610,15 @@ export const PaymentScreen: React.FC = () => {
           >
             <Text style={{ fontSize: 20, color: '#28a745' }}>📋</Text>
           </TouchableOpacity>
+          {Platform.OS === 'android' && (
+            <TouchableOpacity
+              style={styles.appBarButton}
+              onPress={handleShareSamsungPayLogs}
+              accessibilityLabel="Share Samsung Pay logs"
+            >
+              <Text style={styles.samsungLogsButton}>SPay</Text>
+            </TouchableOpacity>
+          )}
           <ClearCustomerIdButton onPress={() => setCustomerId(null)} />
         </View>
       </View>
@@ -906,6 +935,11 @@ export const PaymentScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  samsungLogsButton: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1428A0',
+  },
   appBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -920,6 +954,8 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     color: '#333',
+    // Shrink (with an ellipsis) so every app-bar button stays on screen.
+    flexShrink: 1,
   },
   appBarButtons: {
     flexDirection: 'row',
