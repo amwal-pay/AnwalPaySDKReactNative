@@ -13,6 +13,13 @@
   apps waited forever. It now emits `{ status: 'cancelled', reason: 'closed' }`.
 - **Android: close event shape.** The same close used to arrive as `{ data: 'null' }`. It now arrives as
   `{ data: { status: 'cancelled', reason: 'closed' } }`.
+- **Android: SDK screen stayed on top after a result.** After the SDK's back arrow, the SDK activity reported
+  the cancel but stayed open as a transparent screen with a spinner until the user pressed system Back. The
+  bridge now closes the SDK screen once a response is delivered, as the iOS bridge already did.
+- **Android: build failure with Kotlin 2.0.** `com.amwal-pay:amwal_sdk:+` floated to 1.1.116, which is
+  compiled with Kotlin 2.2, so apps on Kotlin 2.0 (React Native 0.79, Expo SDK 53) failed with "compiled with
+  an incompatible version of Kotlin". The Android SDK is now pinned to exactly 1.1.116 and the module compiles
+  with `-Xskip-metadata-version-check`.
 - A close that follows a delivered result in the same session is no longer forwarded, so JS never receives
   "cancelled" after a real result.
 - iOS: a non-JSON response string is emitted as `{ status: 'unknown', raw }` instead of being dropped
@@ -24,6 +31,11 @@
 - `getAmwalPayResult(response)` returns the SDK payload with the same shape on iOS and Android, and
   `isAmwalPayCancelled(response)` detects a close or cancel. `onResponse` keeps each platform's existing
   wrapper (iOS: the payload; Android: `{ data: payload }`), so existing integrations keep working.
+
+### Example app
+
+- Adopts the UIScene lifecycle (`SceneDelegate`), because iOS 27 terminates apps built with the iOS 27 SDK
+  that don't. The close / cancel handling is shown with `getAmwalPayResult` and `isAmwalPayCancelled`.
 
 ### Docs
 

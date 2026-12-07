@@ -1,9 +1,14 @@
 package com.reactamwalpay
 
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
 import android.util.Log
+import java.lang.ref.WeakReference
 import com.facebook.react.bridge.*
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.anwalpay.sdk.AmwalFlutterActivity
 import com.anwalpay.sdk.AmwalSDK
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,6 +18,47 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
   NativeReactAmwalPaySpec(reactContext) {
 
   private val amwalSDK = AmwalSDK()
+
+  // The SDK screen (AmwalFlutterActivity) does not always finish itself after
+  // it reports a result: after the in-SDK back arrow it stays on top as a
+  // transparent screen with a spinner until the user presses system Back. The
+  // iOS bridge hides the SDK window on the first response; this does the same
+  // on Android by finishing the tracked SDK activity.
+  private var sdkActivity: WeakReference<Activity>? = null
+  private val sdkActivityTracker = object : Application.ActivityLifecycleCallbacks {
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+      if (activity is AmwalFlutterActivity) sdkActivity = WeakReference(activity)
+    }
+    override fun onActivityDestroyed(activity: Activity) {
+      if (sdkActivity?.get() === activity) sdkActivity = null
+    }
+    override fun onActivityStarted(activity: Activity) {}
+    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivityStopped(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+  }
+
+  init {
+    (reactContext.applicationContext as? Application)
+      ?.registerActivityLifecycleCallbacks(sdkActivityTracker)
+  }
+
+  override fun invalidate() {
+    (reactApplicationContext.applicationContext as? Application)
+      ?.unregisterActivityLifecycleCallbacks(sdkActivityTracker)
+    super.invalidate()
+  }
+
+  private fun dismissSdkActivity() {
+    val activity = sdkActivity?.get() ?: return
+    activity.runOnUiThread {
+      if (!activity.isFinishing && !activity.isDestroyed) {
+        Log.d(NAME, "Finishing the SDK screen after its response")
+        activity.finish()
+      }
+    }
+  }
   @Volatile private var sessionCounter = 0
   @Volatile private var deliveredResultSession: Int? = null
 
@@ -50,6 +96,7 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
     val params = Arguments.createMap()
     params.putMap("data", payload)
     emitOnResponse(params)
+    dismissSdkActivity()
   }
 
   private fun closedPayload(): WritableMap = Arguments.createMap().apply {

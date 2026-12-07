@@ -65,6 +65,17 @@ android {
   }
 }
 
+// amwal_sdk 1.1.109+ is compiled with Kotlin 2.2. React Native 0.79 and Expo
+// SDK 53 apps build with Kotlin 2.0, which refuses newer metadata ("compiled
+// with an incompatible version of Kotlin"). This module only calls plain
+// AmwalSDK classes, so skipping the metadata version check is safe and keeps
+// those apps building. Hosts on Kotlin 2.1+ do not need it.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    freeCompilerArgs.add("-Xskip-metadata-version-check")
+  }
+}
+
 repositories {
   mavenCentral()
   google()
@@ -79,7 +90,9 @@ def kotlin_version = getExtOrDefault("kotlinVersion")
 dependencies {
   implementation "com.facebook.react:react-android"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-  implementation("com.amwal-pay:amwal_sdk:+"){
+  // Exact version, like the iOS pod: "+" silently moved every app to new SDK
+  // builds (1.1.109+ are compiled with Kotlin 2.2, see the compiler flag below).
+  implementation("com.amwal-pay:amwal_sdk:1.1.116"){
     exclude group: 'com.android.support', module: 'support-v4'
     exclude group: 'com.android.support', module: 'design'
   }
