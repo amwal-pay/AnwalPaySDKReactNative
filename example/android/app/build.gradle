@@ -89,7 +89,7 @@ android {
         // accounts added as testers for this service ID on the Samsung Pay portal can pay.
         // Override with -PSPAY_SERVICE_ID=...
         manifestPlaceholders = [
-            spayServiceId: project.findProperty("SPAY_SERVICE_ID") ?: "05fc1141c1164aa2a225b7"
+            spayServiceId: project.findProperty("SPAY_SERVICE_ID") ?: "5807d53b248a4c338b8439"
         ]
     }
     signingConfigs {

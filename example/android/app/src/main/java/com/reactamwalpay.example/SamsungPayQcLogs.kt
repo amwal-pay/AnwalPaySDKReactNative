@@ -28,10 +28,13 @@ object SamsungPayQcLogs {
 
     private const val SAMSUNG_LINE =
         "(?i)(SPAYSDK|SamsungPay|SAMSUNG_PAY|spay|samsung)"
+    private const val GOOGLE_LINE =
+        "(?i)(GooglePay|GOOGLE_PAY|google_pay|PaymentsClient|isReadyToPay|loadPaymentData|" +
+            "gms\\.wallet|com\\.google\\.android\\.apps\\.walletnfcrel|tapandpay|Wallet)"
     private const val MAX_LOG_LINES = 5000
 
     fun share(activity: Activity, extraSection: String? = null) {
-        Toast.makeText(activity, "Collecting Samsung Pay logs…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, "Collecting Samsung Pay / Google Pay logs…", Toast.LENGTH_SHORT).show()
         Thread {
             val result = runCatching {
                 val file = writeReport(activity, extraSection)
@@ -45,11 +48,11 @@ object SamsungPayQcLogs {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         // Lets the share sheet and the target app read the file.
-                        clipData = ClipData.newRawUri("Samsung Pay logs", uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "Samsung Pay logs - ${activity.packageName}")
+                        clipData = ClipData.newRawUri("Wallet logs", uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "Samsung Pay / Google Pay logs - ${activity.packageName}")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    activity.startActivity(Intent.createChooser(send, "Share Samsung Pay logs"))
+                    activity.startActivity(Intent.createChooser(send, "Share wallet logs"))
                 }.onFailure {
                     Toast.makeText(activity, "Could not collect logs: ${it.message}", Toast.LENGTH_LONG).show()
                 }
@@ -59,10 +62,13 @@ object SamsungPayQcLogs {
 
     private fun writeReport(activity: Activity, extraSection: String?): File {
         val log = readOwnLog()
-        val samsungLines = log.filter { Regex(SAMSUNG_LINE).containsMatchIn(it) }
+        val samsungRegex = Regex(SAMSUNG_LINE)
+        val googleRegex = Regex(GOOGLE_LINE)
+        val samsungLines = log.filter { samsungRegex.containsMatchIn(it) }
+        val googleLines = log.filter { googleRegex.containsMatchIn(it) }
 
         val report = buildString {
-            appendLine("=== Samsung Pay QC report ===")
+            appendLine("=== Samsung Pay / Google Pay QC report ===")
             appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
             appendLine()
             appendLine("--- App ---")
@@ -70,6 +76,14 @@ object SamsungPayQcLogs {
             appendLine("--- Device ---")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), build ${Build.DISPLAY}")
+            appendLine()
+            appendLine("--- Google Pay apps ---")
+            for (pkg in listOf(
+                "com.google.android.gms",
+                "com.google.android.apps.walletnfcrel"
+            )) {
+                appendLine("$pkg: ${installedVersion(activity, pkg)}")
+            }
             appendLine()
             appendLine("--- Samsung apps ---")
             for (pkg in listOf(
@@ -88,6 +102,9 @@ object SamsungPayQcLogs {
             appendLine("--- Samsung Pay log lines (${samsungLines.size}) ---")
             samsungLines.forEach { appendLine(it) }
             appendLine()
+            appendLine("--- Google Pay log lines (${googleLines.size}) ---")
+            googleLines.forEach { appendLine(it) }
+            appendLine()
             appendLine("--- Full app log (last ${log.size} lines) ---")
             log.forEach { appendLine(it) }
         }
@@ -95,7 +112,7 @@ object SamsungPayQcLogs {
         val dir = File(activity.cacheDir, "qc_logs").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        return File(dir, "samsung_pay_logs_$stamp.txt").apply { writeText(report) }
+        return File(dir, "wallet_logs_$stamp.txt").apply { writeText(report) }
     }
 
     /** An app may always read its own process's log lines; no permission needed. */

@@ -614,7 +614,7 @@ export const PaymentScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.appBarButton}
               onPress={handleShareSamsungPayLogs}
-              accessibilityLabel="Share Samsung Pay logs"
+              accessibilityLabel="Share wallet logs"
             >
               <Text style={styles.samsungLogsButton}>SPay</Text>
             </TouchableOpacity>
