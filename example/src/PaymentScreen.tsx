@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import {
   AmwalPaySDK,
+  getAmwalPayResult,
+  isAmwalPayCancelled,
   Environment,
   Currency,
   TransactionType,
@@ -455,12 +457,18 @@ export const PaymentScreen: React.FC = () => {
     );
   }, []);
 
-  const handleResponse = React.useCallback((response: any) => {
-    // Handle both Android (wrapped in "data") and iOS (direct) response formats
-    const actualResponse = response?.data ? response.data : response;
-    console.log('Payment Response received:', actualResponse);
+  const handleResponse = React.useCallback((response: unknown) => {
+    // getAmwalPayResult removes the per-platform wrapper (Android wraps the
+    // payload in `data`, iOS sends it as is), so both platforms log the same.
+    const result = getAmwalPayResult(response);
+    const cancelled = isAmwalPayCancelled(response);
+    console.log(
+      `Payment Response received (${Platform.OS}):`,
+      JSON.stringify(response),
+      cancelled ? 'CANCELLED' : ''
+    );
     LogsManager.addLog(
-      `Payment Response: ${JSON.stringify(actualResponse)}`,
+      `${cancelled ? 'Payment cancelled' : 'Payment Response'}: ${JSON.stringify(result)} | raw event: ${JSON.stringify(response)}`,
       LogType.RESPONSE
     );
   }, []);

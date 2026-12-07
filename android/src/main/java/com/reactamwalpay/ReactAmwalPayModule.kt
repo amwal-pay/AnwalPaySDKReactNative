@@ -5,6 +5,7 @@ import com.facebook.react.bridge.*
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.anwalpay.sdk.AmwalSDK
+import org.json.JSONArray
 import org.json.JSONObject
 
 @ReactModule(name = ReactAmwalPayModule.NAME)
@@ -12,6 +13,49 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
   NativeReactAmwalPaySpec(reactContext) {
 
   private val amwalSDK = AmwalSDK()
+  @Volatile private var sessionCounter = 0
+  @Volatile private var deliveredResultSession: Int? = null
+
+  /**
+   * Emits the SDK response to JS as `{ data: <payload> }` (the Android shape
+   * since 0.1.0). The payload is:
+   * - null / empty / "null" -> `{ status: "cancelled", reason: "closed" }`: the
+   *   SDK closed without a payment result (user closed the sheet, or the SDK
+   *   could not start because of a merchant data / init error). Before 0.1.20
+   *   this arrived as `{ data: "null" }`.
+   * - a JSON object -> that object, unchanged.
+   * - anything else -> `{ status: "unknown", raw: <string> }`.
+   */
+  @Synchronized
+  private fun handleSDKResponse(response: String?, session: Int) {
+    val trimmed = response?.trim()
+    val isClose = trimmed.isNullOrEmpty() || trimmed == "null"
+    if (isClose && deliveredResultSession == session) {
+      Log.d(NAME, "SDK closed after a result was delivered; close not forwarded")
+      return
+    }
+    deliveredResultSession = session
+    val payload: WritableMap = if (isClose) {
+      closedPayload()
+    } else {
+      try {
+        jsonToWritableMap(JSONObject(trimmed!!))
+      } catch (e: Exception) {
+        Arguments.createMap().apply {
+          putString("status", "unknown")
+          putString("raw", response)
+        }
+      }
+    }
+    val params = Arguments.createMap()
+    params.putMap("data", payload)
+    emitOnResponse(params)
+  }
+
+  private fun closedPayload(): WritableMap = Arguments.createMap().apply {
+    putString("status", "cancelled")
+    putString("reason", "closed")
+  }
 
   override fun getName(): String {
     return NAME
@@ -86,22 +130,20 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
         merchantReference = if (config.hasKey("merchantReference")) config.getString("merchantReference") else null
       )
       
+      // Each initiate() call is one payment session. A close (null) that
+      // arrives after the session already delivered a result is not
+      // forwarded, so JS never sees "cancelled" after a real result.
+      val session = ++sessionCounter
+      deliveredResultSession = null
+
       // Ensure this runs on the UI thread
       (reactApplicationContext.currentActivity ?: return).runOnUiThread {
         amwalSDK.start(
           activity,
           sdkConfig,
-          onResponse = {
-            Log.d(NAME, "onResponse called")
-            val params = Arguments.createMap()
-            try {
-              val json = JSONObject(it.toString())
-              val dataMap = jsonToWritableMap(json)
-              params.putMap("data", dataMap)
-            } catch (e: Exception) {
-              params.putString("data", it.toString())
-            }
-            emitOnResponse(params)
+          onResponse = { response ->
+            Log.d(NAME, "onResponse called (${if (response == null) "null" else "payload"})")
+            handleSDKResponse(response, session)
           }, 
           onCustomerId = {
             Log.d(NAME, "onCustomerId called")
@@ -146,7 +188,9 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
       val key = keys.next()
       val value = jsonObject.get(key)
       when (value) {
+        JSONObject.NULL -> map.putNull(key)
         is JSONObject -> map.putMap(key, jsonToWritableMap(value))
+        is JSONArray -> map.putArray(key, jsonToWritableArray(value))
         is Boolean -> map.putBoolean(key, value)
         is Int -> map.putInt(key, value)
         is Double -> map.putDouble(key, value)
@@ -155,6 +199,23 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
       }
     }
     return map
+  }
+
+  private fun jsonToWritableArray(jsonArray: JSONArray): WritableArray {
+    val array = Arguments.createArray()
+    for (i in 0 until jsonArray.length()) {
+      when (val value = jsonArray.get(i)) {
+        JSONObject.NULL -> array.pushNull()
+        is JSONObject -> array.pushMap(jsonToWritableMap(value))
+        is JSONArray -> array.pushArray(jsonToWritableArray(value))
+        is Boolean -> array.pushBoolean(value)
+        is Int -> array.pushInt(value)
+        is Double -> array.pushDouble(value)
+        is String -> array.pushString(value)
+        else -> array.pushString(value.toString())
+      }
+    }
+    return array
   }
 
   companion object {

@@ -30,6 +30,8 @@ open class ReactAmwalPay: RCTEventEmitter {
     private var hasListeners = false
     private weak var presentingVC: UIViewController?
     private var sdkWindow: UIWindow?
+    private var sessionCounter = 0
+    private var deliveredResultSession: Int?
 
     open override func supportedEvents() -> [String]! {
         return ["onResponse", "onCustomerId"]
@@ -44,6 +46,44 @@ open class ReactAmwalPay: RCTEventEmitter {
             return
         }
         sendEvent(withName: "onResponse", body: params)
+    }
+
+    /// Payload sent to JS when the SDK closes without a payment result: the
+    /// user closed the sheet, or the SDK could not start (merchant data or init
+    /// error, after the SDK has shown its own error message). Same shape as the
+    /// Apple Pay sheet cancel (`{"status":"cancelled","reason":"user_action"}`)
+    /// and the same shape the Android bridge sends inside `data`.
+    static let closedPayload: [String: Any] = ["status": "cancelled", "reason": "closed"]
+
+    /// Turns the raw SDK response string into the object emitted to JS.
+    /// - nil or empty -> `closedPayload`
+    /// - JSON object  -> that object, unchanged (same as earlier versions)
+    /// - anything else -> `{"status":"unknown","raw":<string>}`
+    static func payload(from response: String?) -> (payload: [String: Any], isClose: Bool) {
+        guard let response = response,
+              !response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              response.trimmingCharacters(in: .whitespacesAndNewlines) != "null"
+        else {
+            return (closedPayload, true)
+        }
+        if let data = response.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            return (json, false)
+        }
+        return (["status": "unknown", "raw": response], false)
+    }
+
+    private func handleSDKResponse(_ response: String?, session: Int) {
+        let (payload, isClose) = ReactAmwalPay.payload(from: response)
+        if isClose {
+            if deliveredResultSession == session {
+                AmwalLog.info("SDK closed after a result was delivered — close not forwarded", tag: "EVENTS")
+                return
+            }
+            AmwalLog.info("SDK closed without a result — emitting cancelled/closed", tag: "EVENTS")
+        }
+        deliveredResultSession = session
+        emitOnResponse(payload)
     }
 
     private func emitOnCustomerId(_ customerId: String?) {
@@ -105,6 +145,13 @@ open class ReactAmwalPay: RCTEventEmitter {
                 return
             }
 
+            // Each initiate() call is one payment session. A close (nil) that
+            // arrives after the session already delivered a result is not
+            // forwarded, so JS never sees "cancelled" after a real result.
+            self.sessionCounter += 1
+            let session = self.sessionCounter
+            self.deliveredResultSession = nil
+
             let sdkConfig = self.buildConfig(config)
             AmwalLog.info("Building SDK config — env: \(sdkConfig.environment), amount: \(sdkConfig.amount)", tag: "SDK")
 
@@ -113,17 +160,14 @@ open class ReactAmwalPay: RCTEventEmitter {
                 let flutterVC = try sdk.createViewController(
                     config: sdkConfig,
                     onResponse: { [weak self] response in
-                        AmwalLog.info("onResponse received", tag: "SDK")
+                        AmwalLog.info("onResponse received (\(response == nil ? "nil" : "payload"))", tag: "SDK")
                         DispatchQueue.main.async {
-                            self?.sdkWindow?.isHidden = true
-                            self?.sdkWindow?.rootViewController = nil
-                            self?.sdkWindow = nil
+                            guard let self = self else { return }
+                            self.sdkWindow?.isHidden = true
+                            self.sdkWindow?.rootViewController = nil
+                            self.sdkWindow = nil
+                            self.handleSDKResponse(response, session: session)
                         }
-                        guard let response = response,
-                              let data = response.data(using: .utf8),
-                              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                        else { return }
-                        self?.emitOnResponse(json)
                     },
                     onCustomerId: { [weak self] customerId in
                         self?.emitOnCustomerId(customerId)
