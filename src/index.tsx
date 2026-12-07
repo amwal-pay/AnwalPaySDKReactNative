@@ -8,6 +8,11 @@ import ReactAmwalPay, {
 } from './NativeReactAmwalPay';
 import AmwalPaySDK from './AmwalPaySDK';
 import { UuidUtil } from './utils/UuidUtil';
+import {
+  getAmwalPayResult,
+  isAmwalPayCancelled,
+  type AmwalPayResult,
+} from './response';
 import { NativeEventEmitter, type EventSubscription } from 'react-native';
 
 // Create an event emitter for the native module
@@ -63,4 +68,7 @@ export {
   type AmwalPayConfig,
   AmwalPaySDK,
   UuidUtil,
+  getAmwalPayResult,
+  isAmwalPayCancelled,
+  type AmwalPayResult,
 };

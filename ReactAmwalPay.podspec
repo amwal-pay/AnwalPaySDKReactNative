@@ -23,8 +23,15 @@ Pod::Spec.new do |s|
   s.source_files = "ios/**/*.{h,m,mm,swift}"
   s.private_header_files = "ios/**/*.h"
 
-  # Default to Release subspec. Pinned to 1.1.95 — 1.1.94 had a dead-channel regression in React Native.
+  # amwalsdk is pinned to an exact version so every install gets the same binary.
+  # - 1.1.93 to 1.1.99 ship a simulator-only objective_c.framework: on a real
+  #   iPhone the SDK fails with "Couldn't resolve native function
+  #   'DOBJC_initializeApi'" and never renders. Fixed in 1.1.104 and later.
+  # - 1.1.94 also had a "Communicating on a dead channel" regression in React
+  #   Native (onResponse(nil) at launch). Not present in 1.1.114.
+  # Release is the default subspec (needed for devices). Set AMWAL_SUBSPEC=Debug
+  # to run on the iOS Simulator.
   amwal_subspec = ENV['AMWAL_SUBSPEC'] || 'Release'
-  s.dependency "amwalsdk/#{amwal_subspec}"
+  s.dependency "amwalsdk/#{amwal_subspec}", "1.1.114"
   install_modules_dependencies(s)
 end

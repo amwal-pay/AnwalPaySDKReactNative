@@ -11,6 +11,12 @@ A React Native library for integrating Amwal Pay payment gateway into your React
 - iOS: Xcode and CocoaPods installed
 - Android: Android Studio and JDK installed
 
+> **Expo:** this package contains native code (a CocoaPod and an Android module) and has no Expo config
+> plugin, so it does **not** run in Expo Go. Use a [development build](https://docs.expo.dev/develop/development-builds/introduction/)
+> (`npx expo prebuild` then `npx expo run:ios` / `npx expo run:android`, or EAS Build). The iOS Podfile
+> change in step 3.1 must be applied to the generated `ios/Podfile` (re-apply it after every
+> `expo prebuild --clean`, or add it with a small config plugin such as `withDangerousMod`).
+
 ### Step 1: Install the Package
 
 ```sh
@@ -89,18 +95,26 @@ After pod installation, you need to set "Build Libraries for Distribution" to NO
 
 #### 3.4 Configuring amwalsdk Subspec (Optional)
 
-The library uses amwalsdk as a dependency and supports both Release and Debug subspecs. By default, it uses the Debug subspec. To change this, you can set the `AMWAL_SUBSPEC` environment variable in your Podfile:
+The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.114** in 0.1.20), and supports
+the `Release` and `Debug` subspecs. **By default it uses the `Release` subspec**, which is the one you need for
+physical devices, TestFlight and the App Store. Use `Debug` only to run on the iOS Simulator (the Release
+simulator slice cannot start the Flutter engine). Set the `AMWAL_SUBSPEC` environment variable in your Podfile:
 
 ```ruby
-# In your Podfile
-ENV['AMWAL_SUBSPEC'] = 'Release' # or 'Debug'
+# In your Podfile, before use_native_modules!
+ENV['AMWAL_SUBSPEC'] = 'Release' # or 'Debug' for the Simulator
 ```
 
 Or you can set it when running pod install:
 
 ```bash
-AMWAL_SUBSPEC=Release pod install
+AMWAL_SUBSPEC=Debug pod install
 ```
+
+> Upgrading from 0.1.19: 0.1.19 pinned `amwalsdk` 1.1.93, whose `objective_c.framework` is simulator-only.
+> On a real iPhone the SDK then fails with `Couldn't resolve native function 'DOBJC_initializeApi'` and the
+> payment screen never appears. Upgrade to 0.1.20 and run `pod update amwalsdk` (or delete `Podfile.lock`'s
+> `amwalsdk` entries and run `pod install`) so the new pin is picked up.
 
 #### 3.5 Apple Pay Setup (Required for `APPLE_PAY` transactions)
 
@@ -159,6 +173,10 @@ PassKit cannot read the user's provisioned cards.
 
 No additional Android configuration is required. The SDK uses React Native's autolinking feature.
 
+The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.116** in 0.1.20). That
+build is compiled with Kotlin 2.2. The module compiles with `-Xskip-metadata-version-check`, so apps on
+Kotlin 2.0 or 2.1 still build.
+
 **Note:** The SDK requires minimum SDK 24 (Android 7.0). Ensure your `android/build.gradle` has:
 
 ```gradle
@@ -200,31 +218,115 @@ npm run android
 
 ## Usage
 
-```js
+### Recommended: session token from your server + `initiate()`
+
+Keep your merchant secret key on your server. Your server calls Amwal's `GetSDKSessionToken` endpoint
+(signed with the secret key) and returns only the `sessionToken` to the app. The app then calls
+`initiate()` with that token. No secret ever ships inside the app.
+
+```tsx
 import {
-  AmwalPaySDK,
+  initiate,
+  onResponse,
+  onCustomerId,
+  getAmwalPayResult,
+  isAmwalPayCancelled,
   Environment,
   Currency,
   TransactionType,
-  UuidUtil,
-  type AmwalPayConfig,
-  type AmwalPayResponse
 } from 'react-amwal-pay';
 
-// Configure Amwal Pay
-const config: AmwalPayConfig = {
-  environment: Environment.SIT, // or Environment.PRODUCTION
-  currency: Currency.OMR, // or other supported currencies
+// Subscribe once (for example in useEffect) and remove the subscriptions on unmount.
+const responseSub = onResponse((response) => {
+  const result = getAmwalPayResult(response); // same shape on iOS and Android
+  if (isAmwalPayCancelled(response)) {
+    // Closed without paying: { status: 'cancelled', reason: 'closed' | 'user_action' }
+    return;
+  }
+  // A transaction result. Confirm it on your server before fulfilling the order.
+  console.log('Payment result', result);
+});
+const customerSub = onCustomerId((customerId) => {
+  // Store this against your user to offer saved cards next time.
+});
+
+async function pay() {
+  // Your own backend endpoint, which calls Amwal's GetSDKSessionToken with the secret key.
+  const { sessionToken } = await fetch('https://your-server.example/amwal/session', {
+    method: 'POST',
+  }).then((r) => r.json());
+
+  initiate({
+    environment: Environment.SIT, // Environment.UAT or Environment.PROD
+    sessionToken,
+    secureHash: '', // not needed when you pass a sessionToken; keep the secret on your server
+    currency: Currency.OMR,
+    amount: '1.000',
+    merchantId: 'YOUR_MERCHANT_ID',
+    terminalId: 'YOUR_TERMINAL_ID',
+    locale: 'en', // or 'ar'
+    customerId: null, // or the customerId you received from onCustomerId
+    transactionType: TransactionType.CARD_WALLET, // or TransactionType.APPLE_PAY
+    merchantReference: 'order-123', // optional
+    onResponse: () => {}, // results arrive through the onResponse() subscription above
+    onCustomerId: () => {},
+  });
+}
+
+// On unmount:
+// responseSub.remove();
+// customerSub.remove();
+```
+
+### Handling the result and the close event
+
+`onResponse` fires once per payment session. Since 0.1.20 it also fires when the SDK closes **without** a
+payment result, so your UI can stop waiting:
+
+| What happened | iOS `response` | Android `response` |
+|---|---|---|
+| Customer closed the card sheet, or the SDK could not start (merchant data / init error; the SDK shows its own error message first) | `{ status: 'cancelled', reason: 'closed' }` | `{ data: { status: 'cancelled', reason: 'closed' } }` |
+| Customer cancelled the Apple Pay sheet | `{ status: 'cancelled', reason: 'user_action' }` | n/a |
+| Transaction result | the SDK's result object | `{ data: <the SDK's result object> }` |
+| The SDK sent a non-JSON string | `{ status: 'unknown', raw: '<text>' }` | `{ data: { status: 'unknown', raw: '<text>' } }` |
+
+iOS emits the payload itself and Android wraps it in `data`, as in every earlier release; 0.1.20 keeps those
+wrappers so existing integrations do not break. Use `getAmwalPayResult(response)` to get the payload with the
+same shape on both platforms, and `isAmwalPayCancelled(response)` to detect a close or cancel. Before 0.1.20,
+iOS sent nothing on close and Android sent `{ data: 'null' }`; `getAmwalPayResult` also maps that old
+Android value to the closed payload.
+
+A close is not proof that no money moved. Always confirm the final state of the transaction on your server
+(for example with the transaction ID or your `merchantReference`) before fulfilling or cancelling an order.
+
+### Quick testing only: `AmwalPaySDK.startPayment()` with a secret key
+
+`startPayment()` fetches the session token **from the phone**, signing the request with your merchant
+secret key (`secureHash`). That puts the secret key inside your app, where it can be extracted. Use it only
+for quick tests against SIT/UAT, never in a production build.
+
+```js
+import {
+  AmwalPaySDK,
+  getAmwalPayResult,
+  Environment,
+  Currency,
+  TransactionType,
+  type AmwalPayConfig,
+} from 'react-amwal-pay';
+
+const config: Omit<AmwalPayConfig, 'sessionToken'> = {
+  environment: Environment.SIT, // Environment.UAT or Environment.PROD
+  currency: Currency.OMR,
   transactionType: TransactionType.CARD_WALLET,
   locale: 'en', // or 'ar'
-  merchantId: '84131',
-  terminalId: '811018',
+  merchantId: 'YOUR_MERCHANT_ID',
+  terminalId: 'YOUR_TERMINAL_ID',
   amount: '1',
-  secureHash: '8570CEED656C8818E4A7CE04F22206358F272DAD5F0227D322B654675ABF8F83',
-  customerId: 'customer-id', // optional
-  sessionToken: 'your-session-token', // optional
-  transactionId: 'custom-transaction-id', // optional: auto-generated if not provided
-  merchantReference: 'optional-merchant-reference', // optional: merchant reference for transaction tracking
+  secureHash: 'YOUR_SIT_SECRET_KEY', // test environments only
+  customerId: null, // optional
+  transactionId: undefined, // optional: auto-generated if not provided
+  merchantReference: 'optional-merchant-reference', // optional
   additionValues: { // optional: custom key-value pairs for SDK configuration
     merchantIdentifier: 'merchant.applepay.amwalpay', // for Apple Pay configuration
     useBottomSheetDesign: 'true', // use bottom sheet design (v2)
@@ -236,39 +338,11 @@ const config: AmwalPayConfig = {
     console.log('Customer ID:', customerId);
   },
   onResponse(response) {
-    console.log('Payment Response:', response);
+    console.log('Payment Response:', getAmwalPayResult(response));
   }
 };
 
-// Initialize and start payment
-const handlePayment = async () => {
-  try {
-    // Validate required fields
-    if (!isConfigValid(config)) {
-      console.error('Please fill in all required fields');
-      return;
-    }
-
-    const amwalPay = AmwalPaySDK.getInstance();
-    await amwalPay.startPayment(config);
-  } catch (error) {
-    console.error('Error starting payment:', error);
-  }
-};
-
-// Helper function to validate config
-const isConfigValid = (config: Partial<AmwalPayConfig>): boolean => {
-  return Boolean(
-    config.environment &&
-    config.secureHash &&
-    config.currency &&
-    config.amount &&
-    config.merchantId &&
-    config.terminalId &&
-    config.locale &&
-    config.transactionType
-  );
-};
+await AmwalPaySDK.getInstance().startPayment(config);
 ```
 
 ## UUID Generation
@@ -359,21 +433,21 @@ Custom `additionValues` will be merged with defaults, with custom values taking 
 
 The `AmwalPayConfig` interface includes the following properties:
 
-- `environment`: The environment to use (SIT or PRODUCTION)
+- `environment`: The environment to use: `Environment.SIT`, `Environment.UAT` or `Environment.PROD`
 - `currency`: The currency for the transaction (e.g., OMR)
 - `transactionType`: The type of transaction (e.g., CARD_WALLET)
 - `locale`: The language locale ('en' or 'ar')
 - `merchantId`: Your merchant ID
 - `terminalId`: Your terminal ID
 - `amount`: The transaction amount
-- `secureHash`: Your secure hash for authentication
+- `secureHash`: Your merchant secret key, used only by `startPayment()` to fetch a session token on the device. Pass `''` when you supply `sessionToken` from your server (recommended)
 - `customerId`: (Optional) The customer's ID
-- `sessionToken`: (Optional) Your session token
+- `sessionToken`: Session token from your server (recommended; required by `initiate()`)
 - `transactionId`: (Optional) Unique transaction identifier - auto-generated if not provided
 - `merchantReference`: (Optional) Merchant reference for transaction tracking
 - `additionValues`: (Optional) Custom key-value pairs for SDK configuration (includes merchantIdentifier for Apple Pay)
 - `onCustomerId`: (Optional) Callback function for customer ID updates
-- `onResponse`: (Optional) Callback function for payment response
+- `onResponse`: Callback for the payment result and the close event (see [Handling the result and the close event](#handling-the-result-and-the-close-event))
 
 ## Contributing
 
