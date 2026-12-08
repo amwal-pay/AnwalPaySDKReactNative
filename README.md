@@ -213,14 +213,14 @@ import {
 
 // Configure Amwal Pay
 const config: AmwalPayConfig = {
-  environment: Environment.SIT, // or Environment.PRODUCTION
+  environment: Environment.SIT, // or Environment.UAT / Environment.PROD
   currency: Currency.OMR, // or other supported currencies
   transactionType: TransactionType.CARD_WALLET,
   locale: 'en', // or 'ar'
   merchantId: '84131',
   terminalId: '811018',
   amount: '1',
-  secureHash: '8570CEED656C8818E4A7CE04F22206358F272DAD5F0227D322B654675ABF8F83',
+  secureHash: 'your-secure-hash', // from your backend; never hard-code it in the app
   customerId: 'customer-id', // optional
   sessionToken: 'your-session-token', // optional
   transactionId: 'custom-transaction-id', // optional: auto-generated if not provided
@@ -382,63 +382,89 @@ The `AmwalPayConfig` interface includes the following properties:
 
 ## Google Pay & Samsung Pay (Android)
 
-On Android, `TransactionType.GOOGLE_PAY` (or `APPLE_PAY`, they are interchangeable) opens **Google Pay** by default. Pass `walletFullCycleProvider: 'samsung_pay'` in `additionValues` to open **Samsung Pay** instead. On iOS the same type opens Apple Pay, so one JS config works on both platforms.
+On Android, `TransactionType.GOOGLE_PAY` opens **Google Pay** by default, or **Samsung Pay** when `additionValues` contains `walletFullCycleProvider: 'samsung_pay'`. On iOS the same type opens Apple Pay (`APPLE_PAY` and `GOOGLE_PAY` are interchangeable), so one JS config works on both platforms.
+
+Samsung Pay is Android-only. On iOS the package removes `walletFullCycleProvider: 'samsung_pay'` before calling the native SDK, so the payment opens Apple Pay instead. Don't offer Samsung Pay on iOS, and don't list `APPLE_PAY` as a separate choice on Android, where it opens Google Pay.
 
 | Wallet | `transactionType` | `additionValues` |
 |--------|-------------------|------------------|
-| Apple Pay (iOS) / Google Pay (Android) | `TransactionType.GOOGLE_PAY` | none |
+| Apple Pay (iOS) / Google Pay (Android) | `TransactionType.GOOGLE_PAY` | none (iOS: optional `merchantIdentifier`) |
 | Samsung Pay (Android) | `TransactionType.GOOGLE_PAY` | `{ walletFullCycleProvider: 'samsung_pay' }` |
+
+Offer Samsung Pay only on Samsung phones and keep Google Pay as the fallback:
 
 ```ts
 import { Platform } from 'react-native';
 import { TransactionType } from 'react-amwal-pay';
 
-const useSamsungPay = Platform.OS === 'android' && /* your Samsung check */ true;
+const isSamsung =
+  Platform.OS === 'android' &&
+  Platform.constants.Manufacturer.toLowerCase() === 'samsung';
 
-const config = {
+// Show the Samsung Pay choice only when isSamsung is true.
+const walletConfig = (useSamsungPay: boolean) => ({
   // ...environment, currency, merchantId, terminalId, amount, secureHash, etc.
   transactionType: TransactionType.GOOGLE_PAY,
   additionValues: useSamsungPay
     ? { walletFullCycleProvider: 'samsung_pay' }
     : {},
-};
+});
 ```
 
-Do not show `APPLE_PAY` as a separate choice on Android; it resolves to Google Pay there. Offer Samsung Pay only on Samsung devices and keep Google Pay as the fallback.
+### How the payment runs
+
+- **Google Pay:** the SDK shows the official Google Pay button. The customer taps it and picks a card in the Google Pay sheet.
+- **Samsung Pay:** the SDK opens the Samsung Pay sheet straight away, without a button. The customer confirms with fingerprint, PIN or iris.
+- The SDK sends the wallet's payment token to Amwal Pay, and the result arrives in your `onResponse` callback, the same as for a card payment. If the customer closes the sheet, no transaction is made.
+
+### Before you start
+
+Ask Amwal Pay to enable Google Pay and/or Samsung Pay for your merchant ID. The SDK reads the wallet settings (the Google Pay gateway and the Samsung Pay service ID) from your merchant data, so a wallet that is not enabled for the merchant will not open.
 
 ### Google Pay setup
 
-- Needs Google Play services and a card saved in Google Wallet on the device.
-- The native SDK manifest already declares `com.google.android.gms.wallet.api.enabled`.
-- Production use needs Google Pay merchant approval for your app.
+1. **Device:** Google Play services and at least one card saved in Google Wallet.
+2. **Manifest:** nothing to add. The SDK already declares `com.google.android.gms.wallet.api.enabled`, which the Google Pay API requires.
+3. **Testing:** every environment except `Environment.PROD` uses the Google Pay **TEST** environment. Google returns a test token and no card is charged. To see Google's test cards in the sheet, join the [Google Pay test card suite](https://developers.google.com/pay/api/android/guides/resources/test-card-suite) with the test device's Google account.
+4. **Production:** `Environment.PROD` switches Google Pay to **PRODUCTION**. The SDK pays under Amwal Pay's Google Pay merchant account, so send Amwal Pay your app's package name to get it approved for Google Pay production before you release.
+5. **Cards:** Visa, Mastercard, American Express, Discover, JCB and mada.
 
 ### Samsung Pay setup
 
-1. **Register the app on the Samsung Pay portal** (https://pay.samsung.com/developer) with your app's package name and signing key, and get a **Service ID**.
-2. **Declare the Service ID** in the app's `AndroidManifest.xml`:
+1. **Create a service** on the [Samsung Pay Partner portal](https://pay.samsung.com/developer) for in-app payments, with your app's package name and signing certificate. The portal gives you a **Service ID**. If it asks for a CSR for the payment gateway, request it from Amwal Pay.
+2. **Declare the Service ID** in `android/app/src/main/AndroidManifest.xml`:
    ```xml
    <application ...>
        <meta-data android:name="spay_service_id" android:value="YOUR_SAMSUNG_PAY_SERVICE_ID" />
    </application>
    ```
-   The SDK already declares `spay_sdk_api_level` and the `SIMPLE_PAY` permission. If `spay_service_id` is not declared, the service ID returned by the merchant API is used.
-3. **Test stage:** while the service is in *Test* stage, only Samsung accounts added as testers for that Service ID on the portal can pay (tester access has an expiry date). Other accounts see "this app isn't supported by Samsung Pay" or error `-6 ERROR_NOT_ALLOWED`. No debug API key is needed. Move the service to *Release* before going live.
-4. **Device:** a Samsung device with Samsung Wallet / Samsung Pay installed and a card added. Samsung Pay does not open on emulators or non-Samsung devices (error `-350 ERROR_DEVICE_NOT_SAMSUNG`).
-5. **Release builds (R8/ProGuard):** the package ships these keep rules automatically (`consumer-rules.pro`). Only add them yourself if you override the defaults:
-   ```
-   -keep class com.samsung.android.sdk.** { *; }
-   -dontwarn com.samsung.android.sdk.**
-   ```
+   Your merchant must also have Samsung Pay enabled at Amwal Pay: if the merchant data has no Samsung Pay service ID, the payment fails with `Samsung Pay service ID not configured`, even when the manifest declares one. When both exist, the manifest value is used, so it must be the service registered for this package name.
+
+   The SDK already declares `spay_sdk_api_level` and the `SIMPLE_PAY` permission. Don't add `debug_mode` or `spay_debug_api_key`: Samsung no longer uses debug API keys.
+3. **Test stage:** a new service starts in *Test* stage. Only Samsung accounts added as testers for the Service ID on the portal can pay, and tester access expires on the date set there. Other accounts see "This app isn't supported by Samsung Pay" (`-6 ERROR_NOT_ALLOWED`).
+4. **Release stage:** request release approval for the service on the portal before you go live. Until Samsung approves it, only testers can pay.
+5. **Signing:** Samsung Pay checks the app's signing certificate against the one registered for the service. Test with a build signed by that key.
+6. **Device:** a Samsung phone with Samsung Wallet set up and a card added. Samsung Pay does not open on emulators or other brands (`-350 ERROR_DEVICE_NOT_SAMSUNG`).
+7. **Cards:** Visa, Mastercard, American Express and Discover.
+8. **Release builds (R8/ProGuard):** nothing to add. The package's `consumer-rules.pro` already keeps the Samsung Pay classes, which are passed to Samsung Wallet over IPC and must not be renamed or removed.
 
 ### Troubleshooting
 
+For Samsung Pay errors, the SDK's error message includes Samsung's error name and its `errorReason`, which carries the exact cause.
+
 | Symptom | Cause |
 |---------|-------|
-| Samsung Pay "not supported" | Service ID not registered for this package, tester account not added or expired, or device is not Samsung |
-| `-6 ERROR_NOT_ALLOWED` | Test-stage access: add the tester's Samsung account on the portal |
+| "This app isn't supported by Samsung Pay" / `-6 ERROR_NOT_ALLOWED` | The Samsung account is not a tester for the Service ID (or its access expired), or the service is not approved for release. Check `errorReason` |
+| `-301 ERROR_SERVICE_ID_INVALID` / `-99 ERROR_PARTNER_INFO_INVALID` | Wrong `spay_service_id` |
+| `-303 ERROR_PARTNER_APP_SIGNATURE_MISMATCH` | The app is signed with a different key than the one registered for the service |
+| `-306 ERROR_USER_NOT_REGISTERED_FOR_DEBUG` | Test stage: add this Samsung account as a tester |
+| `-307 ERROR_SERVICE_NOT_APPROVED_FOR_RELEASE` | The service is still in Test stage |
 | `-350 ERROR_DEVICE_NOT_SAMSUNG` | Emulator or non-Samsung device |
-| "This app isn't compatible with the latest version of Android" | The APK contains only 32-bit libraries. Ship arm64-v8a (do not split to a 32-bit-only APK; prefer an AAB) |
-| Google Pay sheet does not open | Google Play services outdated, or no card in Google Wallet |
+| `-351` / `-356` / `-357` | Samsung Wallet is not installed, not set up, or needs an update |
+| `Samsung Pay service ID not configured` | Samsung Pay is not enabled for the merchant at Amwal Pay |
+| Google Pay button does nothing or the sheet does not open | Google Play services outdated, no card in Google Wallet, or Google Pay not enabled for the merchant |
+| Google Pay works in UAT but not in PROD | The app is not yet approved for Google Pay production |
+| "This app isn't compatible with the latest version of Android" | The APK contains only 32-bit libraries. Ship arm64-v8a (prefer an AAB; don't split out a 32-bit-only APK) |
 
 ## Contributing
 
