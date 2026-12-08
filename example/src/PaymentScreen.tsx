@@ -11,8 +11,6 @@ import {
   Modal,
   Platform,
   ActivityIndicator,
-  Share,
-  NativeModules,
 } from 'react-native';
 import {
   AmwalPaySDK,
@@ -23,7 +21,6 @@ import {
 } from 'react-amwal-pay';
 import LogsViewer from './LogsViewer';
 import { LogsManager, LogType } from './LogsManager';
-import { buildQCReport, logSdkResponse, markPaymentStart } from './QCLogging';
 
 interface ModalPickerProps {
   visible: boolean;
@@ -410,11 +407,6 @@ const IGNORE_RECEIPT_ITEMS = [
   { label: 'Yes', value: 'true' },
 ];
 
-const NETWORK_INSPECTOR_ITEMS = [
-  { label: 'No', value: 'false' },
-  { label: 'Yes', value: 'true' },
-];
-
 const BOTTOM_SHEET_ITEMS = [
   { label: 'No', value: 'false' },
   { label: 'Yes', value: 'true' },
@@ -437,18 +429,14 @@ export const PaymentScreen: React.FC = () => {
     merchantId: '7394',
     terminalId: '196456',
     amount: '1',
-    secureHash:
-      'C0873776E2290E208FBBA27795DFC51B1531E73D187518106FE45DF344865149',
+    // Never commit a merchant secret (this repo is public): enter the
+    // secureHash for the merchant/terminal above in the form at runtime.
+    secureHash: '',
     merchantReference: '1234',
     splitProfileId: '',
     additionValues: {
       useBottomSheetDesign: 'false',
       ignoreReceipt: 'false',
-      // Trackly network inspector inside the SDK screens (floating bubble,
-      // two-finger long press, or shake). It is on by default in Debug SDK
-      // builds; this flag also turns it on in Release (amwalsdk/Release, AAR
-      // release). Example/QA only — it shows request and response bodies.
-      networkInspectorEnabled: 'true',
       primaryColor: '#1E88E5',
       secondaryColor: '#FFC107',
       // Apple Pay: must match a merchant ID listed in
@@ -473,6 +461,7 @@ export const PaymentScreen: React.FC = () => {
   // Define callbacks separately to avoid stale closure issues
   const handleCustomerId = React.useCallback((receivedCustomerId: string) => {
     setCustomerId(receivedCustomerId);
+    console.log('Customer ID received:', receivedCustomerId);
     LogsManager.addLog(
       `Customer ID received: ${receivedCustomerId}`,
       LogType.CUSTOMER_ID
@@ -482,7 +471,11 @@ export const PaymentScreen: React.FC = () => {
   const handleResponse = React.useCallback((response: any) => {
     // Handle both Android (wrapped in "data") and iOS (direct) response formats
     const actualResponse = response?.data ? response.data : response;
-    logSdkResponse(actualResponse);
+    console.log('Payment Response received:', actualResponse);
+    LogsManager.addLog(
+      `Payment Response: ${JSON.stringify(actualResponse)}`,
+      LogType.RESPONSE
+    );
   }, []);
   const [showEnvironmentPicker, setShowEnvironmentPicker] = useState(false);
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
@@ -490,8 +483,6 @@ export const PaymentScreen: React.FC = () => {
     useState(false);
   const [showBottomSheetPicker, setShowBottomSheetPicker] = useState(false);
   const [showIgnoreReceiptPicker, setShowIgnoreReceiptPicker] = useState(false);
-  const [showNetworkInspectorPicker, setShowNetworkInspectorPicker] =
-    useState(false);
   const [showPrimaryColorPicker, setShowPrimaryColorPicker] = useState(false);
   const [showSecondaryColorPicker, setShowSecondaryColorPicker] =
     useState(false);
@@ -504,9 +495,6 @@ export const PaymentScreen: React.FC = () => {
 
     setIsLoading(true);
     try {
-      markPaymentStart(
-        `${config.transactionType} | ${config.environment} | ${config.amount} ${config.currency} | merchant ${config.merchantId} / terminal ${config.terminalId} | merchantIdentifier ${config.additionValues?.merchantIdentifier ?? '(SDK default)'}`
-      );
       LogsManager.addLog('Starting payment initialization', LogType.INFO);
 
       const paymentConfig = {
@@ -519,60 +507,11 @@ export const PaymentScreen: React.FC = () => {
       await amwalPay.startPayment(paymentConfig as AmwalPayConfig);
 
       LogsManager.addLog('Payment SDK started successfully', LogType.INFO);
-    } catch (e: any) {
+    } catch (e) {
       Alert.alert('Error', 'Error starting payment');
-      LogsManager.addLog(
-        `Payment initialization error: ${e?.message ?? e}${e?.stack ? `\n${e.stack}` : ''}`,
-        LogType.ERROR
-      );
+      LogsManager.addLog(`Payment initialization error: ${e}`, LogType.ERROR);
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleExportLogs = async () => {
-    const logs = LogsManager.getLogs();
-    if (logs.length === 0) {
-      Alert.alert('SDK Logs', 'No logs captured yet. Run a payment first.');
-      return;
-    }
-
-    const header = [
-      `Amwal Pay SDK logs — ${new Date().toISOString()}`,
-      `Platform: ${Platform.OS} ${Platform.Version}`,
-      `Environment: ${config.environment}`,
-      `Transaction type: ${config.transactionType}`,
-      `Merchant: ${config.merchantId} / Terminal: ${config.terminalId}`,
-      `Amount: ${config.amount} ${config.currency}`,
-      `Merchant identifier: ${config.additionValues?.merchantIdentifier}`,
-      `Customer ID: ${customerId ?? '—'}`,
-      `Entries: ${logs.length}`,
-    ].join('\n');
-
-    try {
-      await Share.share({
-        title: 'Amwal Pay SDK logs',
-        message: await buildQCReport(header),
-      });
-    } catch (e) {
-      Alert.alert('SDK Logs', `Could not export logs: ${e}`);
-    }
-  };
-
-  // TEMPORARY (Android QC): shares the app's own Android log (Samsung Pay SDK
-  // and SamsungPayHandler lines carry the exact Samsung error reason) plus
-  // device / Samsung Wallet / registration facts. Remove once Samsung Pay works.
-  const handleShareSamsungPayLogs = async () => {
-    const header = [
-      `Environment: ${config.environment}`,
-      `Transaction type: ${selectedTransactionType}`,
-      `Merchant: ${config.merchantId} / Terminal: ${config.terminalId}`,
-      `Amount: ${config.amount} ${config.currency}`,
-    ].join('\n');
-    try {
-      await NativeModules.SamsungPayQcLogs.share(await buildQCReport(header));
-    } catch (e) {
-      Alert.alert('Samsung Pay logs', `Could not share logs: ${e}`);
     }
   };
 
@@ -592,9 +531,7 @@ export const PaymentScreen: React.FC = () => {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={styles.appBar}>
-        <Text style={styles.appBarTitle} numberOfLines={1}>
-          Payment Configuration
-        </Text>
+        <Text style={styles.appBarTitle}>Payment Configuration</Text>
         <View style={styles.appBarButtons}>
           <TouchableOpacity
             style={styles.appBarButton}
@@ -605,20 +542,13 @@ export const PaymentScreen: React.FC = () => {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.appBarButton}
-            onPress={handleExportLogs}
+            onPress={() => {
+              Alert.alert('SDK Logs', 'Check console for detailed logs');
+            }}
             accessibilityLabel="Export SDK Logs"
           >
             <Text style={{ fontSize: 20, color: '#28a745' }}>📋</Text>
           </TouchableOpacity>
-          {Platform.OS === 'android' && (
-            <TouchableOpacity
-              style={styles.appBarButton}
-              onPress={handleShareSamsungPayLogs}
-              accessibilityLabel="Share wallet logs"
-            >
-              <Text style={styles.samsungLogsButton}>SPay</Text>
-            </TouchableOpacity>
-          )}
           <ClearCustomerIdButton onPress={() => setCustomerId(null)} />
         </View>
       </View>
@@ -884,35 +814,6 @@ export const PaymentScreen: React.FC = () => {
           items={BOTTOM_SHEET_ITEMS}
           title="Use Bottom Sheet Design"
         />
-        <Text style={styles.label}>Network Inspector (Trackly)</Text>
-        <TouchableOpacity
-          style={styles.pickerButton}
-          onPress={() => setShowNetworkInspectorPicker(true)}
-        >
-          <Text style={styles.pickerButtonText}>
-            {config.additionValues?.networkInspectorEnabled === 'true'
-              ? 'Yes'
-              : 'No'}
-          </Text>
-          <Text style={styles.pickerButtonArrow}>▼</Text>
-        </TouchableOpacity>
-        <ModalPicker
-          visible={showNetworkInspectorPicker}
-          selectedValue={config.additionValues?.networkInspectorEnabled}
-          onValueChange={(value) => {
-            setConfig({
-              ...config,
-              additionValues: {
-                ...config.additionValues,
-                networkInspectorEnabled: value,
-              },
-            });
-            setShowNetworkInspectorPicker(false);
-          }}
-          onClose={() => setShowNetworkInspectorPicker(false)}
-          items={NETWORK_INSPECTOR_ITEMS}
-          title="Network Inspector (Trackly)"
-        />
         <TouchableOpacity
           style={[styles.button, isLoading && styles.buttonDisabled]}
           onPress={handleInitializePayment}
@@ -935,11 +836,6 @@ export const PaymentScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  samsungLogsButton: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1428A0',
-  },
   appBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -954,8 +850,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     color: '#333',
-    // Shrink (with an ellipsis) so every app-bar button stays on screen.
-    flexShrink: 1,
   },
   appBarButtons: {
     flexDirection: 'row',

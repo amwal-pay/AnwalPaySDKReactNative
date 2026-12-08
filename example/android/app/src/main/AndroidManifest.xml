@@ -27,16 +27,5 @@
       <meta-data
         android:name="spay_service_id"
         android:value="${spayServiceId}" />
-
-      <!-- TEMPORARY: shares the Samsung Pay QC log file (SamsungPayQcLogs). -->
-      <provider
-        android:name="androidx.core.content.FileProvider"
-        android:authorities="${applicationId}.qclogs.fileprovider"
-        android:exported="false"
-        android:grantUriPermissions="true">
-        <meta-data
-          android:name="android.support.FILE_PROVIDER_PATHS"
-          android:resource="@xml/qc_logs_paths" />
-      </provider>
     </application>
 </manifest>
