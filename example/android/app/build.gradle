@@ -84,6 +84,13 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+
+        // Samsung Pay service ID. While the service is in Test stage, only Samsung
+        // accounts added as testers for this service ID on the Samsung Pay portal can pay.
+        // Override with -PSPAY_SERVICE_ID=...
+        manifestPlaceholders = [
+            spayServiceId: project.findProperty("SPAY_SERVICE_ID") ?: "5807d53b248a4c338b8439"
+        ]
     }
     signingConfigs {
         debug {
@@ -107,14 +114,13 @@ android {
         }
     }
 
-    // Produce per-ABI APKs for release (smaller downloads via Play Store).
-    // Set to false if you need a single universal APK (e.g. Firebase App Distribution).
+    // One APK with both ARM ABIs, so Android loads the 64-bit libraries on
+    // 64-bit phones. Per-ABI splits let QC / Firebase App Distribution install
+    // the 32-bit armeabi-v7a APK on 64-bit phones, which Android flags with
+    // "This app isn't compatible with the latest version of Android".
     splits {
         abi {
-            reset()
-            enable true
-            universalApk false
-            include "arm64-v8a", "armeabi-v7a"
+            enable false
         }
     }
 }

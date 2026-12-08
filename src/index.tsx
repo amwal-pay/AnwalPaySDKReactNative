@@ -8,7 +8,11 @@ import ReactAmwalPay, {
 } from './NativeReactAmwalPay';
 import AmwalPaySDK from './AmwalPaySDK';
 import { UuidUtil } from './utils/UuidUtil';
-import { NativeEventEmitter, type EventSubscription } from 'react-native';
+import {
+  NativeEventEmitter,
+  Platform,
+  type EventSubscription,
+} from 'react-native';
 
 // Create an event emitter for the native module
 const eventEmitter = new NativeEventEmitter(ReactAmwalPay as any);
@@ -19,10 +23,19 @@ export function initiate(config: AmwalPayConfig): void {
     merchantIdentifier: 'merchant.applepay.amwalpay',
   };
 
-  const finalAdditionValues = {
+  const finalAdditionValues: { [key: string]: string } = {
     ...defaultAdditionValues,
     ...config.additionValues,
   };
+
+  // Samsung Pay is Android-only: on iOS drop the Samsung provider so the
+  // digital wallet flow falls back to Apple Pay.
+  if (
+    Platform.OS === 'ios' &&
+    finalAdditionValues.walletFullCycleProvider === 'samsung_pay'
+  ) {
+    delete finalAdditionValues.walletFullCycleProvider;
+  }
 
   const nativeConfig: AmwalPayNativeConfig = {
     environment: config.environment,
@@ -38,6 +51,7 @@ export function initiate(config: AmwalPayConfig): void {
     transactionId: config.transactionId ?? UuidUtil.generateTransactionId(),
     additionValues: finalAdditionValues,
     merchantReference: config.merchantReference,
+    splitProfileId: config.splitProfileId?.trim() || undefined,
   };
 
   // Call the native module
