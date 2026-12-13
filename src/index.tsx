@@ -9,6 +9,11 @@ import ReactAmwalPay, {
 import AmwalPaySDK from './AmwalPaySDK';
 import { UuidUtil } from './utils/UuidUtil';
 import {
+  getAmwalPayResult,
+  isAmwalPayCancelled,
+  type AmwalPayResult,
+} from './response';
+import {
   NativeEventEmitter,
   Platform,
   type EventSubscription,
@@ -77,4 +82,7 @@ export {
   type AmwalPayConfig,
   AmwalPaySDK,
   UuidUtil,
+  getAmwalPayResult,
+  isAmwalPayCancelled,
+  type AmwalPayResult,
 };
