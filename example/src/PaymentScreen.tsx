@@ -11,7 +11,6 @@ import {
   Modal,
   Platform,
   ActivityIndicator,
-  Share,
 } from 'react-native';
 import {
   AmwalPaySDK,
@@ -386,15 +385,22 @@ const ENVIRONMENT_ITEMS = [
 
 const CURRENCY_ITEMS = [{ label: 'OMR', value: 'OMR' }];
 
+// Only the wallets the current platform can actually pay with. (The native
+// bridges treat APPLE_PAY and GOOGLE_PAY alike as "digital wallet", so listing
+// APPLE_PAY on Android would silently open Google Pay.)
 const TRANSACTION_TYPE_ITEMS = [
   { label: 'NFC', value: 'NFC' },
   { label: 'CARD_WALLET', value: 'CARD_WALLET' },
-  // APPLE_PAY and GOOGLE_PAY both mean "digital wallet" — the native bridges
-  // pick Apple Pay on iOS and Google Pay on Android, so either value works on
-  // either platform. Both are listed only to make that explicit while testing.
-  { label: 'APPLE_PAY', value: 'APPLE_PAY' },
-  { label: 'GOOGLE_PAY', value: 'GOOGLE_PAY' },
+  ...(Platform.OS === 'ios'
+    ? [{ label: 'APPLE_PAY', value: 'APPLE_PAY' }]
+    : [
+        { label: 'GOOGLE_PAY', value: 'GOOGLE_PAY' },
+        // The digital wallet flow paid through Samsung Pay.
+        { label: 'SAMSUNG_PAY', value: 'SAMSUNG_PAY' },
+      ]),
 ];
+
+const SAMSUNG_PAY = 'SAMSUNG_PAY';
 
 const IGNORE_RECEIPT_ITEMS = [
   { label: 'No', value: 'false' },
@@ -416,16 +422,18 @@ export const PaymentScreen: React.FC = () => {
   }, []);
 
   const [config, setConfig] = useState<Partial<AmwalPayConfig>>({
-    environment: 'UAT' as Environment,
+    environment: 'SIT' as Environment,
     currency: 'OMR' as Currency,
     transactionType: 'CARD_WALLET' as TransactionType,
     locale: 'en',
-    merchantId: '116194',
-    terminalId: '708393',
+    merchantId: '7394',
+    terminalId: '196456',
     amount: '1',
-    secureHash:
-      '2B03FCDC101D3F160744342BFBA0BEA0E835EE436B6A985BA30464418392C703',
+    // Never commit a merchant secret (this repo is public): enter the
+    // secureHash for the merchant/terminal above in the form at runtime.
+    secureHash: '',
     merchantReference: '1234',
+    splitProfileId: '',
     additionValues: {
       useBottomSheetDesign: 'false',
       ignoreReceipt: 'false',
@@ -444,6 +452,11 @@ export const PaymentScreen: React.FC = () => {
       merchantIdentifier: 'merchant.shahd.test',
     },
   });
+
+  const selectedTransactionType =
+    config.additionValues?.walletFullCycleProvider === 'samsung_pay'
+      ? SAMSUNG_PAY
+      : config.transactionType;
 
   // Define callbacks separately to avoid stale closure issues
   const handleCustomerId = React.useCallback((receivedCustomerId: string) => {
@@ -502,35 +515,6 @@ export const PaymentScreen: React.FC = () => {
     }
   };
 
-  const handleExportLogs = async () => {
-    const logs = LogsManager.getLogs();
-    if (logs.length === 0) {
-      Alert.alert('SDK Logs', 'No logs captured yet. Run a payment first.');
-      return;
-    }
-
-    const header = [
-      `Amwal Pay SDK logs — ${new Date().toISOString()}`,
-      `Platform: ${Platform.OS} ${Platform.Version}`,
-      `Environment: ${config.environment}`,
-      `Transaction type: ${config.transactionType}`,
-      `Merchant: ${config.merchantId} / Terminal: ${config.terminalId}`,
-      `Amount: ${config.amount} ${config.currency}`,
-      `Merchant identifier: ${config.additionValues?.merchantIdentifier}`,
-      `Customer ID: ${customerId ?? '—'}`,
-      `Entries: ${logs.length}`,
-    ].join('\n');
-
-    try {
-      await Share.share({
-        title: 'Amwal Pay SDK logs',
-        message: LogsManager.exportAsText(header),
-      });
-    } catch (e) {
-      Alert.alert('SDK Logs', `Could not export logs: ${e}`);
-    }
-  };
-
   const isConfigValid = (): boolean => {
     return Boolean(
       config.environment &&
@@ -558,7 +542,9 @@ export const PaymentScreen: React.FC = () => {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.appBarButton}
-            onPress={handleExportLogs}
+            onPress={() => {
+              Alert.alert('SDK Logs', 'Check console for detailed logs');
+            }}
             accessibilityLabel="Export SDK Logs"
           >
             <Text style={{ fontSize: 20, color: '#28a745' }}>📋</Text>
@@ -653,23 +639,47 @@ export const PaymentScreen: React.FC = () => {
           placeholder="Enter merchant reference"
         />
 
+        <Text style={styles.label}>Split Profile ID (Optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={config.splitProfileId}
+          onChangeText={(value) =>
+            setConfig({ ...config, splitProfileId: value })
+          }
+          placeholder="Split rule profile ID (By Transaction)"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+
         <Text style={styles.label}>Transaction Type</Text>
         <TouchableOpacity
           style={styles.pickerButton}
           onPress={() => setShowTransactionTypePicker(true)}
         >
           <Text style={styles.pickerButtonText}>
-            {config.transactionType || 'Select Transaction Type'}
+            {selectedTransactionType || 'Select Transaction Type'}
           </Text>
           <Text style={styles.pickerButtonArrow}>▼</Text>
         </TouchableOpacity>
         <ModalPicker
           visible={showTransactionTypePicker}
-          selectedValue={config.transactionType}
+          selectedValue={selectedTransactionType}
           onValueChange={(value) => {
+            // SAMSUNG_PAY is not an SDK transaction type: it is the digital
+            // wallet flow (GOOGLE_PAY) with walletFullCycleProvider switched
+            // to samsung_pay, which the SDK reads from additionValues.
+            const isSamsungPay = value === SAMSUNG_PAY;
             setConfig({
               ...config,
-              transactionType: value as TransactionType,
+              transactionType: (isSamsungPay
+                ? 'GOOGLE_PAY'
+                : value) as TransactionType,
+              additionValues: {
+                ...config.additionValues,
+                walletFullCycleProvider: isSamsungPay
+                  ? 'samsung_pay'
+                  : 'google_pay',
+              },
             });
             setShowTransactionTypePicker(false);
           }}

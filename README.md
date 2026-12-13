@@ -157,7 +157,7 @@ PassKit cannot read the user's provisioned cards.
 
 ### Step 4: Android Setup
 
-No additional Android configuration is required. The SDK uses React Native's autolinking feature.
+No additional Android configuration is required for card payments and Google Pay. The SDK uses React Native's autolinking feature. To offer Samsung Pay, see [Google Pay & Samsung Pay (Android)](#google-pay--samsung-pay-android).
 
 **Note:** The SDK requires minimum SDK 24 (Android 7.0). Ensure your `android/build.gradle` has:
 
@@ -225,6 +225,7 @@ const config: AmwalPayConfig = {
   sessionToken: 'your-session-token', // optional
   transactionId: 'custom-transaction-id', // optional: auto-generated if not provided
   merchantReference: 'optional-merchant-reference', // optional: merchant reference for transaction tracking
+  splitProfileId: 'split-rule-profile-guid', // optional: "By Transaction" split rule profile ID
   additionValues: { // optional: custom key-value pairs for SDK configuration
     merchantIdentifier: 'merchant.applepay.amwalpay', // for Apple Pay configuration
     useBottomSheetDesign: 'true', // use bottom sheet design (v2)
@@ -321,6 +322,9 @@ You can customize the SDK behavior using the following `additionValues` keys:
 - **`merchantIdentifier`**: String (default: `'merchant.applepay.amwalpay'`)
   - Apple Pay merchant identifier for iOS
 
+- **`walletFullCycleProvider`**: `'google_pay'` | `'samsung_pay'` (default: `'google_pay'`)
+  - Android only. Selects which wallet the digital-wallet transaction type opens. See [Google Pay & Samsung Pay](#google-pay--samsung-pay-android)
+
 ### Usage Examples
 
 ```js
@@ -371,9 +375,70 @@ The `AmwalPayConfig` interface includes the following properties:
 - `sessionToken`: (Optional) Your session token
 - `transactionId`: (Optional) Unique transaction identifier - auto-generated if not provided
 - `merchantReference`: (Optional) Merchant reference for transaction tracking
+- `splitProfileId`: (Optional) Split rule profile ID (GUID) for transaction-level split settlement. Use it only when the merchant's split rule is configured as **By Transaction**: in the merchant portal, open the merchant's split rules, open the rule, and copy its `profileId` from the rule details. The transaction amount is then settled across the rule's settlement accounts by the rule's percentages. When omitted, the merchant's default settlement applies. Requires `amwalsdk` pod 1.1.114+ (iOS) and `amwal_sdk` 1.1.113+ (Android).
 - `additionValues`: (Optional) Custom key-value pairs for SDK configuration (includes merchantIdentifier for Apple Pay)
 - `onCustomerId`: (Optional) Callback function for customer ID updates
 - `onResponse`: (Optional) Callback function for payment response
+
+## Google Pay & Samsung Pay (Android)
+
+On Android, `TransactionType.GOOGLE_PAY` (or `APPLE_PAY`, they are interchangeable) opens **Google Pay** by default. Pass `walletFullCycleProvider: 'samsung_pay'` in `additionValues` to open **Samsung Pay** instead. On iOS the same type opens Apple Pay, so one JS config works on both platforms.
+
+| Wallet | `transactionType` | `additionValues` |
+|--------|-------------------|------------------|
+| Apple Pay (iOS) / Google Pay (Android) | `TransactionType.GOOGLE_PAY` | none |
+| Samsung Pay (Android) | `TransactionType.GOOGLE_PAY` | `{ walletFullCycleProvider: 'samsung_pay' }` |
+
+```ts
+import { Platform } from 'react-native';
+import { TransactionType } from 'react-amwal-pay';
+
+const useSamsungPay = Platform.OS === 'android' && /* your Samsung check */ true;
+
+const config = {
+  // ...environment, currency, merchantId, terminalId, amount, secureHash, etc.
+  transactionType: TransactionType.GOOGLE_PAY,
+  additionValues: useSamsungPay
+    ? { walletFullCycleProvider: 'samsung_pay' }
+    : {},
+};
+```
+
+Do not show `APPLE_PAY` as a separate choice on Android; it resolves to Google Pay there. Offer Samsung Pay only on Samsung devices and keep Google Pay as the fallback.
+
+### Google Pay setup
+
+- Needs Google Play services and a card saved in Google Wallet on the device.
+- The native SDK manifest already declares `com.google.android.gms.wallet.api.enabled`.
+- Production use needs Google Pay merchant approval for your app.
+
+### Samsung Pay setup
+
+1. **Register the app on the Samsung Pay portal** (https://pay.samsung.com/developer) with your app's package name and signing key, and get a **Service ID**.
+2. **Declare the Service ID** in the app's `AndroidManifest.xml`:
+   ```xml
+   <application ...>
+       <meta-data android:name="spay_service_id" android:value="YOUR_SAMSUNG_PAY_SERVICE_ID" />
+   </application>
+   ```
+   The SDK already declares `spay_sdk_api_level` and the `SIMPLE_PAY` permission. If `spay_service_id` is not declared, the service ID returned by the merchant API is used.
+3. **Test stage:** while the service is in *Test* stage, only Samsung accounts added as testers for that Service ID on the portal can pay (tester access has an expiry date). Other accounts see "this app isn't supported by Samsung Pay" or error `-6 ERROR_NOT_ALLOWED`. No debug API key is needed. Move the service to *Release* before going live.
+4. **Device:** a Samsung device with Samsung Wallet / Samsung Pay installed and a card added. Samsung Pay does not open on emulators or non-Samsung devices (error `-350 ERROR_DEVICE_NOT_SAMSUNG`).
+5. **Release builds (R8/ProGuard):** the package ships these keep rules automatically (`consumer-rules.pro`). Only add them yourself if you override the defaults:
+   ```
+   -keep class com.samsung.android.sdk.** { *; }
+   -dontwarn com.samsung.android.sdk.**
+   ```
+
+### Troubleshooting
+
+| Symptom | Cause |
+|---------|-------|
+| Samsung Pay "not supported" | Service ID not registered for this package, tester account not added or expired, or device is not Samsung |
+| `-6 ERROR_NOT_ALLOWED` | Test-stage access: add the tester's Samsung account on the portal |
+| `-350 ERROR_DEVICE_NOT_SAMSUNG` | Emulator or non-Samsung device |
+| "This app isn't compatible with the latest version of Android" | The APK contains only 32-bit libraries. Ship arm64-v8a (do not split to a 32-bit-only APK; prefer an AAB) |
+| Google Pay sheet does not open | Google Play services outdated, or no card in Google Wallet |
 
 ## Contributing
 
