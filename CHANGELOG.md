@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **iOS: `amwalsdk` pin updated from 1.1.114 to 1.1.125.** It brings the 3DS fix: card payments no longer
+  hang on a blank screen when the backend returns a relative 3DS URL, and the transaction result is shown
+  instead. It also brings the sharper Visa card logo in the payment sheet. **Action needed:**
+  CocoaPods Trunk is read-only and stops at 1.1.114, so add the `:podspec` line from README step 3.1 to
+  your Podfile, then run `pod update amwalsdk`.
+
 ## 0.1.20 (2026-12-07)
 
 ### Fixed
