@@ -6,6 +6,9 @@ buildscript {
         targetSdkVersion = 35
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.2.20"
+        // The example builds against the newest published 1.1.x Amwal SDK so each
+        // Codemagic build gets the latest SDK fixes. The library pins an exact version.
+        amwalSdkVersion = "1.1.+"
     }
     repositories {
         google()

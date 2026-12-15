@@ -93,7 +93,10 @@ dependencies {
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
   // Exact version, like the iOS pod: "+" silently moved every app to new SDK
   // builds (1.1.109+ are compiled with Kotlin 2.2, see the compiler flag below).
-  implementation("com.amwal-pay:amwal_sdk:1.1.116"){
+  // 1.1.123 is the first with AmwalSDK.Config.secureHash, which the bridge passes
+  // for SmartBox Samsung Pay / Google Pay. Apps can set `ext.amwalSdkVersion` in
+  // their root build.gradle to use another version.
+  implementation("com.amwal-pay:amwal_sdk:${getExtOrDefault('amwalSdkVersion')}"){
     exclude group: 'com.android.support', module: 'support-v4'
     exclude group: 'com.android.support', module: 'design'
   }

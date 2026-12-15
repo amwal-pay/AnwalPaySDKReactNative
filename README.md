@@ -185,8 +185,19 @@ PassKit cannot read the user's provisioned cards.
 
 No additional Android configuration is required for card payments and Google Pay. The SDK uses React Native's autolinking feature. To offer Samsung Pay, see [Google Pay & Samsung Pay (Android)](#google-pay--samsung-pay-android).
 
-The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.116** in 0.1.20). That
-build is compiled with Kotlin 2.2. The module compiles with `-Xskip-metadata-version-check`, so apps on
+The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.123**, the first that takes
+`secureHash` for SmartBox Samsung Pay / Google Pay). To use another version, set it in your root
+`android/build.gradle`:
+
+```gradle
+buildscript {
+    ext {
+        amwalSdkVersion = "1.1.123"
+    }
+}
+```
+
+The SDK is compiled with Kotlin 2.2. The module compiles with `-Xskip-metadata-version-check`, so apps on
 Kotlin 2.0 or 2.1 still build.
 
 **Note:** The SDK requires minimum SDK 24 (Android 7.0). Ensure your `android/build.gradle` has:

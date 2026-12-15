@@ -9,6 +9,9 @@
   instead. It also brings the sharper Visa card logo in the payment sheet. **Action needed:**
   CocoaPods Trunk is read-only and stops at 1.1.114, so add the `:podspec` line from README step 3.1 to
   your Podfile, then run `pod update amwalsdk`.
+- **Android: Samsung Pay and Google Pay through SmartBox.** The bridge passes `secureHash` to
+  `AmwalSDK.Config.secureHash`, which signs the SmartBox requests. The `amwal_sdk` pin moves from 1.1.116 to
+  1.1.123, the first version with that field. Apps can choose another version with `ext.amwalSdkVersion`.
 
 ## 0.1.20 (2026-12-07)
 
