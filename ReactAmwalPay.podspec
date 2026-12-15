@@ -29,9 +29,12 @@ Pod::Spec.new do |s|
   #   'DOBJC_initializeApi'" and never renders. Fixed in 1.1.104 and later.
   # - 1.1.94 also had a "Communicating on a dead channel" regression in React
   #   Native (onResponse(nil) at launch). Not present in 1.1.114.
+  # - CocoaPods Trunk is read-only since 2026-12-02 and stops at 1.1.114. Newer
+  #   versions ship their podspec on the GitHub release, so the app's Podfile
+  #   must point at it (see README, "Update Podfile").
   # Release is the default subspec (needed for devices). Set AMWAL_SUBSPEC=Debug
   # to run on the iOS Simulator.
   amwal_subspec = ENV['AMWAL_SUBSPEC'] || 'Release'
-  s.dependency "amwalsdk/#{amwal_subspec}", "1.1.114"
+  s.dependency "amwalsdk/#{amwal_subspec}", "1.1.125"
   install_modules_dependencies(s)
 end

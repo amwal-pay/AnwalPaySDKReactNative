@@ -55,7 +55,19 @@ module.exports = {
 
 #### 3.1 Update Podfile
 
-Add the following configuration to your `ios/Podfile` inside the `post_install` block:
+The library depends on `amwalsdk` 1.1.125. CocoaPods Trunk became read-only on 2026-12-02 and stops at
+1.1.114, so point CocoaPods at the release podspec inside your app target, after `use_native_modules!`:
+
+```ruby
+ENV['AMWAL_SUBSPEC'] ||= 'Release'
+pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}",
+    :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.125/amwalsdk.podspec'
+```
+
+Without it, `pod install` fails with `None of your spec sources contain a spec satisfying the dependency:
+amwalsdk/Release (= 1.1.125)`.
+
+Then add the following configuration inside the `post_install` block:
 
 ```ruby
 post_install do |installer|
@@ -95,7 +107,7 @@ After pod installation, you need to set "Build Libraries for Distribution" to NO
 
 #### 3.4 Configuring amwalsdk Subspec (Optional)
 
-The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.114** in 0.1.20), and supports
+The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.125**), and supports
 the `Release` and `Debug` subspecs. **By default it uses the `Release` subspec**, which is the one you need for
 physical devices, TestFlight and the App Store. Use `Debug` only to run on the iOS Simulator (the Release
 simulator slice cannot start the Flutter engine). Set the `AMWAL_SUBSPEC` environment variable in your Podfile:
