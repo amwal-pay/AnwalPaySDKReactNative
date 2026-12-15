@@ -175,7 +175,8 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
         transactionId = if (config.hasKey("transactionId")) config.getString("transactionId") else AmwalSDK.Config.generateTransactionId(),
         additionValues = additionValues,
         merchantReference = if (config.hasKey("merchantReference")) config.getString("merchantReference") else null,
-        splitProfileId = if (config.hasKey("splitProfileId")) config.getString("splitProfileId")?.trim()?.ifBlank { null } else null
+        splitProfileId = if (config.hasKey("splitProfileId")) config.getString("splitProfileId")?.trim()?.ifBlank { null } else null,
+        secureHash = if (config.hasKey("secureHash")) config.getString("secureHash")?.ifBlank { null } else null
       )
       
       // Each initiate() call is one payment session. A close (null) that
