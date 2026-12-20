@@ -35,6 +35,6 @@ Pod::Spec.new do |s|
   # Release is the default subspec (needed for devices). Set AMWAL_SUBSPEC=Debug
   # to run on the iOS Simulator.
   amwal_subspec = ENV['AMWAL_SUBSPEC'] || 'Release'
-  s.dependency "amwalsdk/#{amwal_subspec}", "1.1.125"
+  s.dependency "amwalsdk/#{amwal_subspec}", "1.1.126"
   install_modules_dependencies(s)
 end

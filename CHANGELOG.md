@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **SDK 1.1.126 on both platforms.** iOS `amwalsdk` pin 1.1.125 to 1.1.126, Android `amwal_sdk`
+  1.1.123 to 1.1.126. In the SDK it keeps the keyboard open while moving between card fields on iOS, keeps the bottom sheet open until the payment ends (it closed by itself, and saving a card was declined), and shows the Omani rial symbol instead of "OMR" on the full-screen payment screen.
+
 - **iOS: `amwalsdk` pin updated from 1.1.114 to 1.1.125.** It brings the 3DS fix: card payments no longer
   hang on a blank screen when the backend returns a relative 3DS URL, and the transaction result is shown
   instead. It also brings the sharper Visa card logo in the payment sheet. **Action needed:**

@@ -55,17 +55,17 @@ module.exports = {
 
 #### 3.1 Update Podfile
 
-The library depends on `amwalsdk` 1.1.125. CocoaPods Trunk became read-only on 2026-12-02 and stops at
+The library depends on `amwalsdk` 1.1.126. CocoaPods Trunk became read-only on 2026-12-02 and stops at
 1.1.114, so point CocoaPods at the release podspec inside your app target, after `use_native_modules!`:
 
 ```ruby
 ENV['AMWAL_SUBSPEC'] ||= 'Release'
 pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}",
-    :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.125/amwalsdk.podspec'
+    :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.126/amwalsdk.podspec'
 ```
 
 Without it, `pod install` fails with `None of your spec sources contain a spec satisfying the dependency:
-amwalsdk/Release (= 1.1.125)`.
+amwalsdk/Release (= 1.1.126)`.
 
 Then add the following configuration inside the `post_install` block:
 
@@ -107,7 +107,7 @@ After pod installation, you need to set "Build Libraries for Distribution" to NO
 
 #### 3.4 Configuring amwalsdk Subspec (Optional)
 
-The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.125**), and supports
+The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.126**), and supports
 the `Release` and `Debug` subspecs. **By default it uses the `Release` subspec**, which is the one you need for
 physical devices, TestFlight and the App Store. Use `Debug` only to run on the iOS Simulator (the Release
 simulator slice cannot start the Flutter engine). Set the `AMWAL_SUBSPEC` environment variable in your Podfile:
@@ -185,14 +185,14 @@ PassKit cannot read the user's provisioned cards.
 
 No additional Android configuration is required for card payments and Google Pay. The SDK uses React Native's autolinking feature. To offer Samsung Pay, see [Google Pay & Samsung Pay (Android)](#google-pay--samsung-pay-android).
 
-The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.123**, the first that takes
+The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.126**; 1.1.123 is the first that takes
 `secureHash` for SmartBox Samsung Pay / Google Pay). To use another version, set it in your root
 `android/build.gradle`:
 
 ```gradle
 buildscript {
     ext {
-        amwalSdkVersion = "1.1.123"
+        amwalSdkVersion = "1.1.126"
     }
 }
 ```

@@ -31,7 +31,7 @@ target 'ReactAmwalPayExample' do
   # CocoaPods Trunk is read-only since 2026-12-02 and stops at 1.1.114, so
   # amwalsdk comes from the podspec on its GitHub release.
   pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}",
-      :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.125/amwalsdk.podspec'
+      :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.126/amwalsdk.podspec'
 
   use_react_native!(
     :path => config[:reactNativePath],
