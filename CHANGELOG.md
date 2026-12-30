@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.21
+
+### Security & Logging (Update Recommended)
+
+- Removed logging of `secureHash`, `sessionToken`, raw payment responses, customer IDs, and other
+  request/response content across the TypeScript wrapper, native Android/iOS bridges, and example app.
+- Updated pinned native Amwal Pay core SDK versions to `1.1.128`:
+  - Android Maven Central: `com.amwal-pay:amwal_sdk:1.1.128`
+  - iOS CocoaPods: `amwalsdk` `1.1.128` (via GitHub release podspec, as CocoaPods Trunk became read-only on 2026-12-02)
+- Core SDK `1.1.128` hardens SDK logging with an allow-list logger and removes remote error log uploads.
+- Payment flows, TypeScript types, and callbacks (`onResponse`, `onCustomerId`) remain unchanged.
+
 ## 0.1.20 (2026-12-07)
 
 ### Fixed

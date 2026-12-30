@@ -95,14 +95,17 @@ After pod installation, you need to set "Build Libraries for Distribution" to NO
 
 #### 3.4 Configuring amwalsdk Subspec (Optional)
 
-The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.114** in 0.1.20), and supports
+The library depends on the `amwalsdk` pod, pinned to an exact version (**1.1.128** in 0.1.21), and supports
 the `Release` and `Debug` subspecs. **By default it uses the `Release` subspec**, which is the one you need for
 physical devices, TestFlight and the App Store. Use `Debug` only to run on the iOS Simulator (the Release
-simulator slice cannot start the Flutter engine). Set the `AMWAL_SUBSPEC` environment variable in your Podfile:
+simulator slice cannot start the Flutter engine). Because CocoaPods Trunk became read-only on 2026-12-02,
+point your app's `Podfile` at the `amwalsdk` GitHub release podspec:
 
 ```ruby
-# In your Podfile, before use_native_modules!
-ENV['AMWAL_SUBSPEC'] = 'Release' # or 'Debug' for the Simulator
+# In your Podfile, inside your app target
+ENV['AMWAL_SUBSPEC'] ||= 'Release' # or 'Debug' for the Simulator
+pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}",
+    :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.128/amwalsdk.podspec'
 ```
 
 Or you can set it when running pod install:
@@ -173,7 +176,7 @@ PassKit cannot read the user's provisioned cards.
 
 No additional Android configuration is required for card payments and Google Pay. The SDK uses React Native's autolinking feature. To offer Samsung Pay, see [Google Pay & Samsung Pay (Android)](#google-pay--samsung-pay-android).
 
-The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.116** in 0.1.20). That
+The module depends on `com.amwal-pay:amwal_sdk`, pinned to an exact version (**1.1.128** in 0.1.21). That
 build is compiled with Kotlin 2.2. The module compiles with `-Xskip-metadata-version-check`, so apps on
 Kotlin 2.0 or 2.1 still build.
 
