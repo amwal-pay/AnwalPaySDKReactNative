@@ -159,7 +159,7 @@ open class ReactAmwalPay: RCTEventEmitter {
             self.deliveredResultSession = nil
 
             let sdkConfig = self.buildConfig(config)
-            AmwalLog.info("Building SDK config — env: \(sdkConfig.environment), amount: \(sdkConfig.amount)", tag: "SDK")
+            AmwalLog.info("Building SDK config", tag: "SDK")
 
             do {
                 let sdk = AmwalSDK()
@@ -191,7 +191,7 @@ open class ReactAmwalPay: RCTEventEmitter {
                 self.sdkWindow = window
                 AmwalLog.info("SDK window created and shown", tag: "SDK")
             } catch {
-                AmwalLog.error("Failed to create Flutter VC: \(error)", tag: "SDK")
+                AmwalLog.error("Failed to create Flutter VC (\(type(of: error)))", tag: "SDK")
                 self.emitOnResponse(["status": "ERROR", "message": error.localizedDescription])
             }
         }
