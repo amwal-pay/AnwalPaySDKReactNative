@@ -28,10 +28,7 @@ target 'ReactAmwalPayExample' do
   # Debug and Release subspecs in this target, which vendor identically-named
   # xcframeworks and triggers a "conflicting names" framework error.
   ENV['AMWAL_SUBSPEC'] ||= 'Release'
-  # CocoaPods Trunk became read-only on 2026-12-02, so resolve amwalsdk 1.1.128
-  # directly from the Amwal GitHub release podspec.
-  pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}",
-      :podspec => 'https://github.com/amwal-pay/AnwalPaySDKNativeiOSExample/releases/download/v1.1.128/amwalsdk.podspec'
+  pod "amwalsdk/#{ENV['AMWAL_SUBSPEC']}", '1.1.114'
 
   use_react_native!(
     :path => config[:reactNativePath],

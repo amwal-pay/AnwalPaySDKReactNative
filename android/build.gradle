@@ -93,7 +93,7 @@ dependencies {
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
   // Exact version, like the iOS pod: "+" silently moved every app to new SDK
   // builds (1.1.109+ are compiled with Kotlin 2.2, see the compiler flag below).
-  implementation("com.amwal-pay:amwal_sdk:1.1.128"){
+  implementation("com.amwal-pay:amwal_sdk:1.1.116"){
     exclude group: 'com.android.support', module: 'support-v4'
     exclude group: 'com.android.support', module: 'design'
   }
