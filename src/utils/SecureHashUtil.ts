@@ -42,8 +42,7 @@ class SecureHashUtil {
 
       // Convert to uppercase hex string
       return hash.toString(Hex).toUpperCase();
-    } catch (e) {
-      console.error('Error generating secure hash:', e);
+    } catch {
       return '';
     }
   }

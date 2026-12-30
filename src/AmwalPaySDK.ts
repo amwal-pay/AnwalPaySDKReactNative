@@ -40,18 +40,12 @@ class AmwalPaySDK {
       const networkClient = NetworkClient.getInstance();
 
       // Fetch session token
-      console.log(
-        'Fetching session token for environment:',
-        config.environment
-      );
       const sessionToken = await networkClient.fetchSessionToken(
         config.environment,
         config.merchantId,
         config.customerId,
         config.secureHash
       );
-
-      console.log('Session token result:', sessionToken ? 'Success' : 'Failed');
 
       if (!sessionToken) {
         // If session token is null, the error has already been shown by NetworkClient
@@ -65,13 +59,9 @@ class AmwalPaySDK {
       };
 
       // Initiate the payment process
-      console.log(
-        'Initiating native payment with config:',
-        JSON.stringify(completeConfig)
-      );
       initiate(completeConfig);
-    } catch (error) {
-      console.error('Error starting payment:', error);
+    } catch {
+      // Preserve existing behavior without logging config or error payloads.
     }
   }
 
@@ -90,37 +80,17 @@ class AmwalPaySDK {
     // Remove any existing listeners
     this.removeEventListeners();
 
-    console.log('🟢 Setting up event listeners...');
-    console.log(
-      '🟢 onResponse callback exists?',
-      typeof config.onResponse === 'function'
-    );
-    console.log(
-      '🟢 onCustomerId callback exists?',
-      typeof config.onCustomerId === 'function'
-    );
-
     this.onResponseSubscription = onResponse((response) => {
-      console.log('🟢 SDK onResponse listener triggered with:', response);
-      console.log('Received AmwalPayResponse:', response);
       if (config.onResponse) {
         config.onResponse(response);
-      } else {
-        console.error('❌ config.onResponse is not a function!');
       }
     });
 
     this.onCustomerIdSubscription = onCustomerId((customerId) => {
-      console.log('🟢 SDK onCustomerId listener triggered with:', customerId);
-      console.log('Received customerId:', customerId);
       if (config.onCustomerId) {
         config.onCustomerId(customerId);
-      } else {
-        console.error('❌ config.onCustomerId is not a function!');
       }
     });
-
-    console.log('🟢 Event listeners set up complete');
   }
 
   /**

@@ -463,11 +463,7 @@ export const PaymentScreen: React.FC = () => {
   // Define callbacks separately to avoid stale closure issues
   const handleCustomerId = React.useCallback((receivedCustomerId: string) => {
     setCustomerId(receivedCustomerId);
-    console.log('Customer ID received:', receivedCustomerId);
-    LogsManager.addLog(
-      `Customer ID received: ${receivedCustomerId}`,
-      LogType.CUSTOMER_ID
-    );
+    LogsManager.addLog('Customer ID received', LogType.CUSTOMER_ID);
   }, []);
 
   const handleResponse = React.useCallback((response: unknown) => {
@@ -475,15 +471,14 @@ export const PaymentScreen: React.FC = () => {
     // payload in `data`, iOS sends it as is), so both platforms log the same.
     const result = getAmwalPayResult(response);
     const cancelled = isAmwalPayCancelled(response);
-    console.log(
-      `Payment Response received (${Platform.OS}):`,
-      JSON.stringify(response),
-      cancelled ? 'CANCELLED' : ''
-    );
-    LogsManager.addLog(
-      `${cancelled ? 'Payment cancelled' : 'Payment Response'}: ${JSON.stringify(result)} | raw event: ${JSON.stringify(response)}`,
-      LogType.RESPONSE
-    );
+    const outcome = cancelled
+      ? 'Payment cancelled'
+      : typeof result.success === 'boolean'
+        ? result.success
+          ? 'Payment succeeded'
+          : 'Payment failed'
+        : 'Payment response received';
+    LogsManager.addLog(outcome, LogType.RESPONSE);
   }, []);
   const [showEnvironmentPicker, setShowEnvironmentPicker] = useState(false);
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
@@ -515,9 +510,9 @@ export const PaymentScreen: React.FC = () => {
       await amwalPay.startPayment(paymentConfig as AmwalPayConfig);
 
       LogsManager.addLog('Payment SDK started successfully', LogType.INFO);
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Error starting payment');
-      LogsManager.addLog(`Payment initialization error: ${e}`, LogType.ERROR);
+      LogsManager.addLog('Payment initialization error', LogType.ERROR);
     } finally {
       setIsLoading(false);
     }

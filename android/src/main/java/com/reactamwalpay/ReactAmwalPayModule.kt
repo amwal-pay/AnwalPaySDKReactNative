@@ -200,7 +200,7 @@ class ReactAmwalPayModule(reactContext: ReactApplicationContext) :
         )
       }
     } catch (e: Exception) {
-      Log.e(NAME, "Error initializing AmwalSDK", e)
+      Log.e(NAME, "Error initializing AmwalSDK (${e.javaClass.simpleName})")
       val params = Arguments.createMap()
       val errorData = Arguments.createMap()
       errorData.putString("status", "ERROR")
