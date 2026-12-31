@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.21
+
+### Security & Diagnostics (Update Recommended)
+
+- Security improvement: reduced diagnostic log output across the React Native wrapper, native bridges, and example app. Update recommended.
+- Pinned native Amwal Pay SDK versions remain unchanged from 0.1.20 (Android `com.amwal-pay:amwal_sdk:1.1.116`, iOS `amwalsdk` `1.1.114`).
+- Payment flows, TypeScript types, and callbacks (`onResponse`, `onCustomerId`) remain unchanged.
+
 ## 0.1.20 (2026-12-07)
 
 ### Fixed
